@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>火柴人勇者 - 2D横版动作闯关</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI, Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 1200px;
+            height: 600px;
+            background: #0f0f23;
+            border: 3px solid #4a4a8a;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(74, 74, 138, 0.5);
+        }
+        
+        #gameCanvas {
+            display: block;
+            background: linear-gradient(180deg, #16213e 0%, #1a1a2e 100%);
+        }
+        
+        /* UI 层 */
+        #uiLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        #uiLayer > * {
+            pointer-events: auto;
+        }
+        
+        /* 主菜单 */
+        #mainMenu, #pauseMenu, #gameOverMenu, #upgradeMenu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 15, 35, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        #pauseMenu, #gameOverMenu, #upgradeMenu {
+            display: none;
+        }
+        
+        .menu-title {
+            font-size: 48px;
+            color: #e94560;
+            text-shadow: 0 0 20px rgba(233, 69, 96, 0.8);
+            margin-bottom: 40px;
+            letter-spacing: 4px;
+        }
+        
+        .menu-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            font-size: 20px;
+            margin: 10px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .menu-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 25px rgba(102, 126, 234, 0.6);
+        }
+        
+        .health-bar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            border: 2px solid #555;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #e94560, #ff6b6b);
+            transition: width 0.3s ease;
+        }
+        
+        .energy-bar {
+            width: 200px;
+            height: 15px;
+            background: #333;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            border: 2px solid #555;
+        }
+        
+        .energy-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4ecdc4, #44a08d);
+            transition: width 0.3s ease;
+        }
+        
+        .combo-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            text-align: right;
+        }
+        
+        .combo-count {
+            font-size: 36px;
+            color: #ffd93d;
+            text-shadow: 0 0 10px rgba(255, 217, 61, 0.8);
+            font-weight: bold;
+        }
+        
+        .combo-text {
+            font-size: 14px;
+            color: #aaa;
+        }
+        
+        .score-display {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            text-align: right;
+        }
+        
+        .score-value {
+            font-size: 24px;
+            color: #fff;
+        }
+        
+        .level-display {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+        }
+        
+        .level-name {
+            font-size: 20px;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+        .skill-bar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+        }
+        
+        .skill-slot {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        
+        .skill-key {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #667eea;
+            color: white;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .skill-cooldown {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 0 0 6px 6px;
+            transition: height 0.1s linear;
+        }
+        
+        .skill-icon {
+            font-size: 24px;
+            color: #fff;
+        }
+        
+        /* 升级菜单 */
+        .upgrade-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid #667eea;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 10px;
+            width: 250px;
+        }
+        
+        .upgrade-panel h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        .upgrade-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .upgrade-name {
+            color: #fff;
+        }
+        
+        .upgrade-level {
+            color: #ffd93d;
+        }
+        
+        .upgrade-btn {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            font-size: 12px;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .upgrade-btn:hover:not(:disabled):hover {
+            transform: scale(1.05);
+        }
+        
+        .upgrade-btn:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        
+        .coins-display {
+            color: #ffd93d;
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+        
+        /* 控制提示 */
+        .controls-hint {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #888;
+            font-size: 12px;
+            text-align: center;
+        }
+        
+        /* Boss 效果文字 */
+        .damage-number {
+            position: absolute;
+            color: #e94560;
+            font-weight: bold;
+            font-size: 20px;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+        }
+        
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+        
+        /* 屏幕震动效果 */
+        .shake {
+            animation: shake 0.2s ease-in-out;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        
+        /* 闪烁效果 */
+        .flash-white {
+            animation: flashWhite 0.1s ease;
+        }
+        
+        @keyframes flashWhite {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(2); }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1200" height="600"></canvas>
+        
+        <div id="uiLayer">
+            <!-- HUD -->
+            <div id="hud" style="display: none;">
+                <div style="position: absolute; top: 20px; left: 20px;">
+                    <div class="health-bar">
+                        <div class="health-fill" id="healthFill" style="width: 100%"></div>
+                    </div>
+                    <div class="energy-bar">
+                        <div class="energy-fill" id="energyFill" style="width: 100%"></div>
+                    </div>
+                    <div style="color: #fff; font-size: 14px;">生命值 | 能量值</div>
+                </div>
+                
+                <div class="level-display">
+                    <div class="level-name" id="levelName">第一关：新手村</div>
+                </div>
+                
+                <div class="combo-display">
+                    <div class="combo-count" id="comboCount">0</div>
+                    <div class="combo-text">连击</div>
+                </div>
+                
+                <div class="score-display">
+                    <div class="score-value" id="scoreValue">得分: 0</div>
+                    <div style="color: #ffd93d; font-size: 14px;" id="coinsValue">金币: 0</div>
+                </div>
+                
+                <!-- 技能栏 -->
+                <div class="skill-bar">
+                    <div class="skill-slot" id="skill1">
+                        <div class="skill-key">1</div>
+                        <div class="skill-icon">⚡</div>
+                        <div class="skill-cooldown" id="skill1CD" style="height: 0%"></div>
+                    </div>
+                    <div class="skill-slot" id="skill2">
+                        <div class="skill-key">2</div>
+                        <div class="skill-icon">🔥</div>
+                        <div class="skill-cooldown" id="skill2CD" style="height: 0%"></div>
+                    </div>
+                    <div class="skill-slot" id="skill3">
+                        <div class="skill-key">3</div>
+                        <div class="skill-icon">💨</div>
+                        <div class="skill-cooldown" id="skill3CD" style="height: 0%"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 主菜单 -->
+            <div id="mainMenu">
+                <h1 class="menu-title">火柴人勇者</h1>
+                <button class="menu-btn" onclick="game.startGame()">开始游戏</button>
+                <button class="menu-btn" onclick="game.showUpgradeMenu()">角色成长</button>
+                <button class="menu-btn" onclick="game.showControls()">操作说明</button>
+            </div>
+            
+            <!-- 暂停菜单 -->
+            <div id="pauseMenu">
+                <h2 class="menu-title">游戏暂停</h2>
+                <button class="menu-btn" onclick="game.resumeGame()">继续游戏</button>
+                <button class="menu-btn" onclick="game.showUpgradeMenu()">角色成长</button>
+                <button class="menu-btn" onclick="game.returnToMenu()">返回主菜单</button>
+            </div>
+            
+            <!-- 游戏结束菜单 -->
+            <div id="gameOverMenu">
+                <h2 class="menu-title" id="gameOverTitle">游戏结束</h2>
+                <div style="color: #fff; font-size: 24px; margin: 20px;">
+                    <div>最终得分: <span id="finalScore">0</span></div>
+                    <div>获得金币: <span id="finalCoins">0</span></div>
+                    <div>最高连击: <span id="finalCombo">0</span></div>
+                </div>
+                <button class="menu-btn" onclick="game.restartLevel()">重新开始</button>
+                <button class="menu-btn" onclick="game.returnToMenu()">返回主菜单</button>
+            </div>
+            
+            <!-- 升级菜单 -->
+            <div id="upgradeMenu">
+                <h2 class="menu-title">角色成长</h2>
+                <div class="coins-display">💰 金币: <span id="upgradeCoins">0</span></div>
+                
+                <div style="display: flex; gap: 20px;">
+                    <div class="upgrade-panel">
+                        <h3>⚔️ 攻击力</h3>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">基础攻击</span>
+                            <span class="upgrade-level">Lv.<span id="atkLevel">1</span></span>
+                            <button class="upgrade-btn" id="upgradeAtk" onclick="game.upgrade('attack')">升级 (100💰)</button>
+                        </div>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">暴击率</span>
+                            <span class="upgrade-level">Lv.<span id="critLevel">1</span></span>
+                            <button class="upgrade-btn" id="upgradeCrit" onclick="game.upgrade('crit')">升级 (150💰)</button>
+                        </div>
+                    </div>
+                    
+                    <div class="upgrade-panel">
+                        <h3>🛡️ 防御力</h3>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">最大生命</span>
+                            <span class="upgrade-level">Lv.<span id="hpLevel">1</span></span>
+                            <button class="upgrade-btn" id="upgradeHp" onclick="game.upgrade('health')">升级 (100💰)</button>
+                        </div>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">移动速度</span>
+                            <span class="upgrade-level">Lv.<span id="speedLevel">1</span></span>
+                            <button class="upgrade-btn" id="upgradeSpeed" onclick="game.upgrade('speed')">升级 (120💰)</button>
+                        </div>
+                    </div>
+                    
+                    <div class="upgrade-panel">
+                        <h3>✨ 技能</h3>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">闪电斩</span>
+                            <span class="upgrade-level">Lv.<span id="skill1Level">1</span></span>
+                            <button class="upgrade-btn" id="upgradeSkill1" onclick="game.upgrade('skill1')">升级 (200💰)</button>
+                        </div>
+                        <div class="upgrade-item">
+                            <span class="upgrade-name">烈焰冲</span>
+                            <span class="upgrade-level">Lv.<span id="skill2Level">1</span></span>
+                            <button class="upgrade-btn" id="upgradeSkill2" onclick="game.upgrade('skill2')">升级 (200💰)</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <button class="menu-btn" style="margin-top: 30px;" onclick="game.closeUpgradeMenu()">返回</button>
+            </div>
+            
+            <!-- 控制提示 -->
+            <div class="controls-hint" id="controlsHint" style="display: none;">
+                移动: WASD/方向键 | 攻击: J | 跳跃: K | 技能: 1/2/3 | 暂停: ESC
+            </div>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
