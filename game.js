@@ -225,9 +225,9 @@ class Animation {
     }
 }
 
-// 火柴人绘制器
+// 火柴人绘制器 - 优化版
 class StickFigure {
-    static draw(ctx, x, y, facing, state, frame, color = '#fff', scale = 1) {
+    static draw(ctx, x, y, facing, state, frame, color = '#fff', scale = 1, velocityY = 0, isAttacking = false, attackProgress = 0) {
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(facing * scale, scale);
@@ -240,120 +240,496 @@ class StickFigure {
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         
-        const headY = -60;
-        const torsoTop = -40;
-        const torsoBottom = 0;
-        const hipY = 5;
+        const baseHeadY = -60;
+        const baseTorsoTop = -40;
+        const baseTorsoBottom = 0;
+        const baseHipY = 5;
         
-        ctx.beginPath();
-        ctx.arc(0, headY, 12, 0, Math.PI * 2);
-        ctx.stroke();
+        const torsoBobY = Math.sin(frame * 0.15) * 2;
+        const headBobY = torsoBobY * 0.5;
         
+        let headY = baseHeadY + headBobY;
+        let torsoTop = baseTorsoTop + torsoBobY;
+        let torsoBottom = baseTorsoBottom + torsoBobY;
+        let hipY = baseHipY + torsoBobY;
+        
+        let shoulderY = torsoTop + 8;
+        let hipCenterY = hipY;
+        
+        const walkCycle = (frame % 60) / 60;
+        const runCycle = (frame % 40) / 40;
+        const jumpPhase = velocityY < 0 ? 'rising' : (velocityY > 5 ? 'falling' : 'peak');
+        
+        const pose = this.getPose(state, frame, walkCycle, runCycle, jumpPhase, velocityY, isAttacking, attackProgress);
+        
+        const {
+            leftArmUpAngle, leftArmDownAngle,
+            rightArmUpAngle, rightArmDownAngle,
+            leftLegUpAngle, leftLegDownAngle,
+            rightLegUpAngle, rightLegDownAngle,
+            torsoLean, hipSway, headTilt
+        } = pose;
+        
+        ctx.save();
+        ctx.translate(hipSway, 0);
+        
+        ctx.save();
+        ctx.rotate(torsoLean);
+        ctx.translate(0, torsoBobY * 0.3);
+        
+        ctx.strokeStyle = bodyColor;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(0, torsoTop);
         ctx.lineTo(0, torsoBottom);
         ctx.stroke();
         
-        let armAngle1 = 0, armAngle2 = 0;
-        let legAngle1 = 0, legAngle2 = 0;
+        ctx.save();
+        ctx.translate(0, headY + 20);
+        ctx.rotate(headTilt);
+        ctx.beginPath();
+        ctx.arc(0, -20, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.arc(3, -22, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        
+        this.drawArm(
+            ctx, 
+            0, shoulderY, 
+            leftArmUpAngle, leftArmDownAngle, 
+            true, limbColor
+        );
+        
+        this.drawArm(
+            ctx, 
+            0, shoulderY, 
+            rightArmUpAngle, rightArmDownAngle, 
+            false, limbColor
+        );
+        
+        ctx.restore();
+        
+        this.drawLeg(
+            ctx, 
+            -3, hipCenterY, 
+            leftLegUpAngle, leftLegDownAngle, 
+            true, limbColor
+        );
+        
+        this.drawLeg(
+            ctx, 
+            3, hipCenterY, 
+            rightLegUpAngle, rightLegDownAngle, 
+            false, limbColor
+        );
+        
+        ctx.restore();
+        
+        if (state === 'attack' || state === 'skill') {
+            this.drawWeapon(ctx, state, frame, rightArmUpAngle, rightArmDownAngle, shoulderY, isAttacking, attackProgress);
+        }
+        
+        ctx.restore();
+    }
+    
+    static getPose(state, frame, walkCycle, runCycle, jumpPhase, velocityY, isAttacking, attackProgress) {
+        let pose = {
+            leftArmUpAngle: 0, leftArmDownAngle: 0,
+            rightArmUpAngle: 0, rightArmDownAngle: 0,
+            leftLegUpAngle: 0, leftLegDownAngle: 0,
+            rightLegUpAngle: 0, rightLegDownAngle: 0,
+            torsoLean: 0, hipSway: 0, headTilt: 0
+        };
         
         switch (state) {
             case 'idle':
-                armAngle1 = Math.sin(frame * 0.1) * 0.1;
-                armAngle2 = -armAngle1;
-                legAngle1 = Math.sin(frame * 0.1) * 0.05;
-                legAngle2 = -legAngle1;
+                pose = this.getIdlePose(frame, walkCycle);
                 break;
                 
             case 'walk':
+                pose = this.getWalkPose(frame, walkCycle);
+                break;
+                
             case 'run':
-                const walkSpeed = state === 'run' ? 0.3 : 0.2;
-                armAngle1 = Math.sin(frame * walkSpeed) * 0.5;
-                armAngle2 = -armAngle1;
-                legAngle1 = Math.sin(frame * walkSpeed) * 0.6;
-                legAngle2 = -legAngle1;
+                pose = this.getRunPose(frame, runCycle);
                 break;
                 
             case 'jump':
-                armAngle1 = -0.8;
-                armAngle2 = -0.8;
-                legAngle1 = 0.3;
-                legAngle2 = 0.3;
+                pose = this.getJumpPose(frame, jumpPhase, velocityY);
                 break;
                 
             case 'attack':
-                armAngle1 = -0.3 + Math.sin(frame * 0.5) * 0.3;
-                armAngle2 = 1.2;
-                legAngle1 = -0.2;
-                legAngle2 = 0.2;
+                pose = this.getAttackPose(frame, isAttacking, attackProgress);
                 break;
                 
             case 'skill':
-                armAngle1 = -1.5;
-                armAngle2 = 1.5;
-                legAngle1 = 0;
-                legAngle2 = 0;
+                pose = this.getSkillPose(frame);
                 break;
                 
             case 'hurt':
-                armAngle1 = 1;
-                armAngle2 = 1;
-                legAngle1 = -0.5;
-                legAngle2 = 0.5;
+                pose = this.getHurtPose();
                 break;
                 
             case 'dead':
-                armAngle1 = 1.5;
-                armAngle2 = 1.5;
-                legAngle1 = 1;
-                legAngle2 = -1;
+                pose = this.getDeadPose();
                 break;
         }
         
-        ctx.beginPath();
-        ctx.moveTo(0, torsoTop + 5);
-        ctx.lineTo(Math.cos(armAngle1 + Math.PI / 2) * 20, torsoTop + 5 + Math.sin(armAngle1 + Math.PI / 2) * 20);
-        ctx.stroke();
+        return pose;
+    }
+    
+    static getIdlePose(frame, cycle) {
+        const breathe = Math.sin(frame * 0.08) * 0.1;
+        const sway = Math.sin(frame * 0.12) * 0.05;
         
-        ctx.beginPath();
-        ctx.moveTo(0, torsoTop + 5);
-        ctx.lineTo(Math.cos(armAngle2 - Math.PI / 2) * 20, torsoTop + 5 + Math.sin(armAngle2 - Math.PI / 2) * 20);
-        ctx.stroke();
+        return {
+            leftArmUpAngle: 0.2 + breathe + sway,
+            leftArmDownAngle: -0.3,
+            rightArmUpAngle: 0.2 + breathe - sway,
+            rightArmDownAngle: -0.3,
+            leftLegUpAngle: -0.05 + sway * 0.5,
+            leftLegDownAngle: 0.1,
+            rightLegUpAngle: -0.05 - sway * 0.5,
+            rightLegDownAngle: 0.1,
+            torsoLean: Math.sin(frame * 0.08) * 0.05,
+            hipSway: Math.sin(frame * 0.08) * 1,
+            headTilt: -Math.sin(frame * 0.08) * 0.025
+        };
+    }
+    
+    static getWalkPose(frame, cycle) {
+        const phase = cycle * Math.PI * 2;
         
-        if (state === 'attack' || state === 'skill') {
-            ctx.strokeStyle = '#e94560';
-            ctx.lineWidth = 5;
-            const weaponX = Math.cos(armAngle2 - Math.PI / 2) * 20;
-            const weaponY = torsoTop + 5 + Math.sin(armAngle2 - Math.PI / 2) * 20;
-            const weaponLength = 35;
-            const weaponAngle = armAngle2 - Math.PI / 2;
-            
-            ctx.beginPath();
-            ctx.moveTo(weaponX, weaponY);
-            ctx.lineTo(weaponX + Math.cos(weaponAngle) * weaponLength, weaponY + Math.sin(weaponAngle) * weaponLength);
-            ctx.stroke();
-            
-            if (state === 'attack') {
-                ctx.strokeStyle = 'rgba(233, 69, 96, 0.5)';
-                ctx.lineWidth = 15;
-                ctx.beginPath();
-                ctx.arc(weaponX, weaponY, weaponLength, weaponAngle - 0.5, weaponAngle + 0.5);
-                ctx.stroke();
-            }
+        const legSwing = Math.sin(phase) * 0.6;
+        const armSwing = Math.sin(phase) * 0.5;
+        
+        return {
+            leftArmUpAngle: 0.3 - armSwing,
+            leftArmDownAngle: -0.4,
+            rightArmUpAngle: 0.3 + armSwing,
+            rightArmDownAngle: -0.4,
+            leftLegUpAngle: -0.3 + legSwing,
+            leftLegDownAngle: this.calculateKneeAngle(legSwing, false),
+            rightLegUpAngle: -0.3 - legSwing,
+            rightLegDownAngle: this.calculateKneeAngle(-legSwing, false),
+            torsoLean: -0.1,
+            hipSway: Math.sin(phase) * 4,
+            headTilt: 0
+        };
+    }
+    
+    static getRunPose(frame, cycle) {
+        const phase = cycle * Math.PI * 2;
+        const intensity = 1.5;
+        
+        const legSwing = Math.sin(phase) * 1.0 * intensity;
+        const armSwing = Math.sin(phase) * 0.8 * intensity;
+        
+        return {
+            leftArmUpAngle: 0.5 - armSwing,
+            leftArmDownAngle: -0.6,
+            rightArmUpAngle: 0.5 + armSwing,
+            rightArmDownAngle: -0.6,
+            leftLegUpAngle: -0.5 + legSwing,
+            leftLegDownAngle: this.calculateKneeAngle(legSwing, true),
+            rightLegUpAngle: -0.5 - legSwing,
+            rightLegDownAngle: this.calculateKneeAngle(-legSwing, true),
+            torsoLean: -0.25,
+            hipSway: Math.sin(phase) * 6,
+            headTilt: 0.1
+        };
+    }
+    
+    static getJumpPose(frame, phase, velocityY) {
+        if (phase === 'rising') {
+            return {
+                leftArmUpAngle: -1.0,
+                leftArmDownAngle: -0.8,
+                rightArmUpAngle: -1.0,
+                rightArmDownAngle: -0.8,
+                leftLegUpAngle: -0.6,
+                leftLegDownAngle: 0.5,
+                rightLegUpAngle: -0.6,
+                rightLegDownAngle: 0.5,
+                torsoLean: -0.15,
+                hipSway: 0,
+                headTilt: 0.1
+            };
+        } else if (phase === 'peak') {
+            return {
+                leftArmUpAngle: -0.5,
+                leftArmDownAngle: -0.3,
+                rightArmUpAngle: -0.5,
+                rightArmDownAngle: -0.3,
+                leftLegUpAngle: -0.2,
+                leftLegDownAngle: 0.2,
+                rightLegUpAngle: -0.2,
+                rightLegDownAngle: 0.2,
+                torsoLean: 0,
+                hipSway: 0,
+                headTilt: 0
+            };
+        } else {
+            return {
+                leftArmUpAngle: 0.2,
+                leftArmDownAngle: -0.2,
+                rightArmUpAngle: 0.2,
+                rightArmDownAngle: -0.2,
+                leftLegUpAngle: -0.8,
+                leftLegDownAngle: 0.8,
+                rightLegUpAngle: -0.8,
+                rightLegDownAngle: 0.8,
+                torsoLean: 0.1,
+                hipSway: 0,
+                headTilt: -0.05
+            };
+        }
+    }
+    
+    static getAttackPose(frame, isAttacking, attackProgress) {
+        const swingProgress = attackProgress;
+        
+        let rightArmUp, rightArmDown, leftLegUp, rightLegUp;
+        const leftArmUp = 0.2 - swingProgress * 0.3;
+        const leftArmDown = -0.4;
+        const leftLegDown = 0.3;
+        const rightLegDown = 0.1;
+        
+        const windupPhase = swingProgress < 0.3;
+        const swingPhase = swingProgress >= 0.3 && swingProgress < 0.7;
+        const followPhase = swingProgress >= 0.7;
+        
+        if (windupPhase) {
+            const p = swingProgress / 0.3;
+            rightArmUp = -0.5 - p * 1.0;
+            rightArmDown = -0.2 - p * 0.3;
+            leftLegUp = -0.1;
+            rightLegUp = -0.2;
+        } else if (swingPhase) {
+            const p = (swingProgress - 0.3) / 0.4;
+            const swingAngle = Math.sin(p * Math.PI) * 1.5;
+            rightArmUp = -1.5 + swingAngle;
+            rightArmDown = -0.5 + swingAngle * 0.3;
+            leftLegUp = -0.4 + p * 0.3;
+            rightLegUp = -0.1;
+        } else {
+            const p = (swingProgress - 0.7) / 0.3;
+            rightArmUp = 0.0 - p * 0.3;
+            rightArmDown = -0.3;
+            leftLegUp = -0.1;
+            rightLegUp = -0.1;
         }
         
-        ctx.strokeStyle = limbColor;
+        return {
+            leftArmUpAngle: leftArmUp,
+            leftArmDownAngle: leftArmDown,
+            rightArmUpAngle: rightArmUp,
+            rightArmDownAngle: rightArmDown,
+            leftLegUpAngle: leftLegUp,
+            leftLegDownAngle: leftLegDown,
+            rightLegUpAngle: rightLegUp,
+            rightLegDownAngle: rightLegDown,
+            torsoLean: -0.2 + swingProgress * 0.4,
+            hipSway: -2 + swingProgress * 4,
+            headTilt: 0.15
+        };
+    }
+    
+    static getSkillPose(frame) {
+        return {
+            leftArmUpAngle: -2.0,
+            leftArmDownAngle: -0.3,
+            rightArmUpAngle: 1.8,
+            rightArmDownAngle: 0.5,
+            leftLegUpAngle: -0.3,
+            leftLegDownAngle: 0.2,
+            rightLegUpAngle: 0.3,
+            rightLegDownAngle: -0.2,
+            torsoLean: -0.3,
+            hipSway: Math.sin(frame * 0.5) * 2,
+            headTilt: 0.2
+        };
+    }
+    
+    static getHurtPose() {
+        return {
+            leftArmUpAngle: 1.5,
+            leftArmDownAngle: 0.8,
+            rightArmUpAngle: 1.3,
+            rightArmDownAngle: 0.6,
+            leftLegUpAngle: -0.8,
+            leftLegDownAngle: -0.3,
+            rightLegUpAngle: 0.6,
+            rightLegDownAngle: 0.4,
+            torsoLean: 0.3,
+            hipSway: 0,
+            headTilt: 0.3
+        };
+    }
+    
+    static getDeadPose() {
+        return {
+            leftArmUpAngle: 2.0,
+            leftArmDownAngle: 1.2,
+            rightArmUpAngle: 1.8,
+            rightArmDownAngle: 1.0,
+            leftLegUpAngle: 1.0,
+            leftLegDownAngle: 0.8,
+            rightLegUpAngle: -0.5,
+            rightLegDownAngle: -0.3,
+            torsoLean: 0.8,
+            hipSway: 0,
+            headTilt: 0.5
+        };
+    }
+    
+    static drawArm(ctx, shoulderX, shoulderY, upAngle, downAngle, isLeft, color) {
+        ctx.strokeStyle = color;
         ctx.lineWidth = 3;
         
+        const upperArmLength = 18;
+        const lowerArmLength = 16;
+        
+        const dir = isLeft ? 1 : -1;
+        const baseAngle = isLeft ? Math.PI / 2 : -Math.PI / 2;
+        
+        const elbowX = shoulderX + Math.cos(baseAngle + upAngle * dir) * upperArmLength * dir;
+        const elbowY = shoulderY + Math.sin(baseAngle + upAngle * dir) * upperArmLength;
+        
         ctx.beginPath();
-        ctx.moveTo(0, hipY);
-        ctx.lineTo(Math.cos(legAngle1 + Math.PI / 2) * 25, hipY + Math.sin(legAngle1 + Math.PI / 2) * 25);
+        ctx.moveTo(shoulderX, shoulderY);
+        ctx.lineTo(elbowX, elbowY);
+        ctx.stroke();
+        
+        const wristX = elbowX + Math.cos(baseAngle + (upAngle + downAngle) * dir) * lowerArmLength * dir;
+        const wristY = elbowY + Math.sin(baseAngle + (upAngle + downAngle) * dir) * lowerArmLength;
+        
+        ctx.beginPath();
+        ctx.moveTo(elbowX, elbowY);
+        ctx.lineTo(wristX, wristY);
+        ctx.stroke();
+        
+        return { wristX, wristY };
+    }
+    
+    static drawLeg(ctx, hipX, hipY, upAngle, downAngle, isLeft, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        
+        const upperLegLength = 22;
+        const lowerLegLength = 20;
+        
+        const dir = isLeft ? 1 : -1;
+        const baseAngle = Math.PI / 2;
+        
+        const kneeX = hipX + Math.cos(baseAngle + upAngle * dir) * upperLegLength;
+        const kneeY = hipY + Math.sin(baseAngle + upAngle * dir) * upperLegLength;
+        
+        ctx.beginPath();
+        ctx.moveTo(hipX, hipY);
+        ctx.lineTo(kneeX, kneeY);
+        ctx.stroke();
+        
+        const ankleX = kneeX + Math.cos(baseAngle + (upAngle + downAngle) * dir) * lowerLegLength;
+        const ankleY = kneeY + Math.sin(baseAngle + (upAngle + downAngle) * dir) * lowerLegLength;
+        
+        ctx.beginPath();
+        ctx.moveTo(kneeX, kneeY);
+        ctx.lineTo(ankleX, ankleY);
         ctx.stroke();
         
         ctx.beginPath();
-        ctx.moveTo(0, hipY);
-        ctx.lineTo(Math.cos(legAngle2 - Math.PI / 2) * 25, hipY + Math.sin(legAngle2 - Math.PI / 2) * 25);
+        ctx.moveTo(ankleX, ankleY);
+        ctx.lineTo(ankleX + dir * 8, ankleY);
         ctx.stroke();
+    }
+    
+    static calculateKneeAngle(hipAngle, isRunning) {
+        const minKneeBend = isRunning ? 0.2 : 0.1;
+        const maxKneeBend = isRunning ? 1.0 : 0.6;
+        
+        const normalizedHip = (hipAngle + 1.0) / 2.0;
+        const kneeBend = Math.sin(normalizedHip * Math.PI) * maxKneeBend;
+        
+        return Math.max(minKneeBend, kneeBend);
+    }
+    
+    static drawWeapon(ctx, state, frame, armUpAngle, armDownAngle, shoulderY, isAttacking, attackProgress) {
+        ctx.save();
+        
+        const baseAngle = -Math.PI / 2;
+        const wristAngle = baseAngle + armUpAngle + armDownAngle;
+        
+        const upperArmLength = 18;
+        const lowerArmLength = 16;
+        
+        const elbowX = Math.cos(baseAngle + armUpAngle * -1) * upperArmLength * -1;
+        const elbowY = shoulderY + Math.sin(baseAngle + armUpAngle * -1) * upperArmLength;
+        
+        const wristX = elbowX + Math.cos(baseAngle + (armUpAngle + armDownAngle) * -1) * lowerArmLength * -1;
+        const wristY = elbowY + Math.sin(baseAngle + (armUpAngle + armDownAngle) * -1) * lowerArmLength;
+        
+        const weaponLength = 35;
+        const weaponAngle = wristAngle;
+        
+        ctx.strokeStyle = '#e94560';
+        ctx.lineWidth = 5;
+        
+        if (state === 'attack' && isAttacking) {
+            const swingProgress = attackProgress;
+            
+            let swingAngle = weaponAngle;
+            if (swingProgress < 0.3) {
+                const p = swingProgress / 0.3;
+                swingAngle = wristAngle - 1.0 + p * 0.5;
+            } else if (swingProgress < 0.7) {
+                const p = (swingProgress - 0.3) / 0.4;
+                swingAngle = wristAngle - 0.5 + p * 1.8;
+            } else {
+                const p = (swingProgress - 0.7) / 0.3;
+                swingAngle = wristAngle + 1.3 - p * 0.5;
+            }
+            
+            const tipX = wristX + Math.cos(swingAngle) * weaponLength;
+            const tipY = wristY + Math.sin(swingAngle) * weaponLength;
+            
+            ctx.beginPath();
+            ctx.moveTo(wristX, wristY);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+            
+            if (swingProgress >= 0.3 && swingProgress < 0.7) {
+                ctx.strokeStyle = 'rgba(233, 69, 96, 0.6)';
+                ctx.lineWidth = 20;
+                ctx.beginPath();
+                
+                const startAngle = swingAngle - 0.6;
+                const endAngle = swingAngle + 0.6;
+                const arcCenterX = wristX;
+                const arcCenterY = wristY;
+                
+                ctx.arc(arcCenterX, arcCenterY, weaponLength, startAngle, endAngle);
+                ctx.stroke();
+                
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.arc(arcCenterX, arcCenterY, weaponLength - 5, startAngle + 0.1, endAngle - 0.1);
+                ctx.stroke();
+            }
+        } else {
+            const tipX = wristX + Math.cos(weaponAngle) * weaponLength;
+            const tipY = wristY + Math.sin(weaponAngle) * weaponLength;
+            
+            ctx.beginPath();
+            ctx.moveTo(wristX, wristY);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+        }
         
         ctx.restore();
     }
@@ -626,6 +1002,8 @@ class Player {
             ctx.globalAlpha = 0.5;
         }
         
+        const attackProgress = this.isAttacking ? (1 - this.attackTimer / 20) : 0;
+        
         StickFigure.draw(
             ctx,
             this.x - cameraX,
@@ -634,7 +1012,10 @@ class Player {
             this.state,
             this.animFrame,
             '#667eea',
-            1
+            1,
+            this.vy,
+            this.isAttacking,
+            attackProgress
         );
         
         ctx.globalAlpha = 1;
@@ -762,6 +1143,8 @@ class Enemy {
     }
     
     draw(ctx, cameraX) {
+        const attackProgress = this.isAttacking ? (1 - this.attackTimer / 25) : 0;
+        
         StickFigure.draw(
             ctx,
             this.x - cameraX,
@@ -770,7 +1153,10 @@ class Enemy {
             this.state,
             this.animFrame,
             this.color,
-            0.9
+            0.9,
+            this.vy,
+            this.isAttacking,
+            attackProgress
         );
         
         const barWidth = 40;
@@ -1139,6 +1525,8 @@ class Boss extends Enemy {
     }
     
     draw(ctx, cameraX) {
+        const attackProgress = this.isAttacking ? (1 - this.attackTimer / 30) : 0;
+        
         StickFigure.draw(
             ctx,
             this.x - cameraX,
@@ -1147,7 +1535,10 @@ class Boss extends Enemy {
             this.state,
             this.animFrame,
             this.color,
-            1.3
+            1.3,
+            this.vy,
+            this.isAttacking,
+            attackProgress
         );
         
         this.projectiles.forEach(proj => {
