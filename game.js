@@ -1118,6 +1118,8 @@ class Player {
     }
     
     update(input) {
+        if (this.state === 'dead') return;
+        
         const oldState = this.state;
         
         this.animFrame++;
@@ -2496,6 +2498,11 @@ class Game {
     
     gameOver(victory) {
         this.state = GameState.GAME_OVER;
+        
+        if (this.animationId) {
+            cancelAnimationFrame(this.animationId);
+            this.animationId = null;
+        }
         
         this.playerData.coins += this.sessionCoins;
         if (victory && this.currentLevelNum >= this.playerData.maxLevel) {
