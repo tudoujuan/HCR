@@ -2067,7 +2067,37 @@ class Level {
         this.isBossLevel = false;
         this.bossSpawned = false;
         
+        this.backgroundData = this.generateBackgroundData();
+        
         this.generateLevel();
+    }
+    
+    generateBackgroundData() {
+        const data = {
+            farMountains: [],
+            nearMountains: [],
+            groundStones: []
+        };
+        
+        for (let i = 0; i < 10; i++) {
+            data.farMountains.push({
+                height: 200 + Math.random() * 100
+            });
+        }
+        
+        for (let i = 0; i < 16; i++) {
+            data.nearMountains.push({
+                height: 100 + Math.random() * 50
+            });
+        }
+        
+        for (let i = 0; i < 60; i++) {
+            data.groundStones.push({
+                x: i * 50
+            });
+        }
+        
+        return data;
     }
     
     generateLevel() {
@@ -2276,22 +2306,34 @@ class Level {
         ctx.fillStyle = gradient;
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
         
+        const parallaxFar = cameraX * 0.2;
+        const parallaxNear = cameraX * 0.4;
+        const parallaxGround = cameraX;
+        
         ctx.fillStyle = '#0f0f23';
-        for (let i = 0; i < 5; i++) {
-            const x = (i * 800 - cameraX * 0.2) % (CANVAS_WIDTH + 800) - 400;
+        for (let i = -2; i < 6; i++) {
+            const baseX = i * 800;
+            const x = Math.floor(baseX - parallaxFar);
+            const dataIndex = (i + 100) % this.backgroundData.farMountains.length;
+            const mountainHeight = this.backgroundData.farMountains[dataIndex].height;
+            
             ctx.beginPath();
             ctx.moveTo(x, GROUND_Y);
-            ctx.lineTo(x + 200, GROUND_Y - 200 - Math.random() * 100);
+            ctx.lineTo(x + 200, GROUND_Y - mountainHeight);
             ctx.lineTo(x + 400, GROUND_Y);
             ctx.fill();
         }
         
         ctx.fillStyle = '#1a1a3e';
-        for (let i = 0; i < 8; i++) {
-            const x = (i * 400 - cameraX * 0.4) % (CANVAS_WIDTH + 400) - 200;
+        for (let i = -2; i < 10; i++) {
+            const baseX = i * 400;
+            const x = Math.floor(baseX - parallaxNear);
+            const dataIndex = (i + 100) % this.backgroundData.nearMountains.length;
+            const mountainHeight = this.backgroundData.nearMountains[dataIndex].height;
+            
             ctx.beginPath();
             ctx.moveTo(x, GROUND_Y);
-            ctx.lineTo(x + 100, GROUND_Y - 100 - Math.random() * 50);
+            ctx.lineTo(x + 100, GROUND_Y - mountainHeight);
             ctx.lineTo(x + 200, GROUND_Y);
             ctx.fill();
         }
@@ -2301,8 +2343,10 @@ class Level {
         
         ctx.fillStyle = '#3d3d5d';
         for (let i = 0; i < 30; i++) {
-            const x = (i * 50 - cameraX) % CANVAS_WIDTH;
-            ctx.fillRect(x, GROUND_Y + 5, 30, 3);
+            const baseX = i * 50;
+            const x = Math.floor(baseX - parallaxGround) % CANVAS_WIDTH;
+            const adjustedX = x < 0 ? x + CANVAS_WIDTH : x;
+            ctx.fillRect(adjustedX, GROUND_Y + 5, 30, 3);
         }
     }
 }
